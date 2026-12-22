@@ -2,6 +2,7 @@ import { Post, PrismaClient, Role, User } from '../src/generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { faker } from '@faker-js/faker';
+import * as bcrypt from 'bcrypt';
 import 'dotenv/config';
 
 // 1. Khởi tạo Prisma Client với Driver Adapter
@@ -23,11 +24,13 @@ async function main() {
 
   console.log('🧹 Đã xóa sạch dữ liệu cũ!');
 
-  // 3. LEVEL 1: Tạo User Admin cố định & 10 Users ngẫu nhiên
+  const defaultPasswordHash = await bcrypt.hash('Password@123', 10);
+
+  // 3. LEVEL 1: Tạo các tài khoản mẫu cố định (khớp Quick-Fill Frontend) & 10 Users ngẫu nhiên
   const adminUser = await prisma.user.create({
     data: {
       email: 'admin@socialchat.com',
-      password: 'admin_hashed_password', // Mật khẩu mã hóa giả lập
+      password: defaultPasswordHash,
       name: 'System Admin',
       role: Role.ADMIN,
       profile: {
@@ -40,13 +43,47 @@ async function main() {
     },
   });
 
-  const createdUsers: User[] = [adminUser];
+  const aliceUser = await prisma.user.create({
+    data: {
+      email: 'alice@example.com',
+      password: defaultPasswordHash,
+      name: 'Alice Nguyen',
+      role: Role.USER,
+      profile: {
+        create: {
+          bio: 'Frontend Engineer & Social Chat enthusiast',
+          avatarUrl:
+            'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
+          location: 'TP. Hồ Chí Minh, Việt Nam',
+        },
+      },
+    },
+  });
+
+  const bobUser = await prisma.user.create({
+    data: {
+      email: 'bob@example.com',
+      password: defaultPasswordHash,
+      name: 'Bob Tran',
+      role: Role.USER,
+      profile: {
+        create: {
+          bio: 'Backend Developer & Coffee Lover',
+          avatarUrl:
+            'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
+          location: 'Đà Nẵng, Việt Nam',
+        },
+      },
+    },
+  });
+
+  const createdUsers: User[] = [adminUser, aliceUser, bobUser];
 
   for (let i = 0; i < 10; i++) {
     const user = await prisma.user.create({
       data: {
         email: faker.internet.email().toLowerCase(),
-        password: 'user_hashed_password',
+        password: defaultPasswordHash,
         name: faker.person.fullName(),
         role: Role.USER,
         profile: {
