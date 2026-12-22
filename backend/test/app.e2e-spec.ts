@@ -16,14 +16,26 @@ describe('AppController (e2e)', () => {
     await app.init();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  afterEach(async () => {
+    if (app) {
+      await app.close();
+    }
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('/ (GET) should reject unauthenticated requests with 401', () => {
+    return request(app.getHttpServer()).get('/').expect(401);
+  });
+
+  it('/posts/feed (GET) should return public feed envelope with 200', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/posts/feed')
+      .expect(200);
+
+    const body = res.body as {
+      statusCode: number;
+      data: { items: unknown[]; hasNextPage: boolean };
+    };
+    expect(body.statusCode).toBe(200);
+    expect(Array.isArray(body.data.items)).toBe(true);
   });
 });
