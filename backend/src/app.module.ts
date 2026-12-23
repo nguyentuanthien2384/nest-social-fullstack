@@ -25,6 +25,7 @@ import { join } from 'path';
 import { AppMailModule } from './mail/mail.module';
 import { createMailTransport } from './mail/transports/mail-transport.factory';
 import { ChatModule } from './chat/chat.module';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -81,6 +82,7 @@ import { ChatModule } from './chat/chat.module';
     NotificationsModule,
     AppMailModule,
     ChatModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [
