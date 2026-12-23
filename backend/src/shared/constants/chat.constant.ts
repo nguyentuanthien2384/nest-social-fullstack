@@ -3,11 +3,16 @@ export const CHAT_EVENTS = {
   LEAVE_ROOM: 'leave_room',
   SEND_ROOM_MESSAGE: 'send_room_message',
   SUBSCRIBE_NOTIFICATIONS: 'subscribe_notifications',
+  TYPING_START: 'typing_start',
+  TYPING_STOP: 'typing_stop',
+  GET_ONLINE_USERS: 'get_online_users',
 
   USER_JOINED: 'user_joined',
   USER_LEFT: 'user_left',
   NEW_ROOM_MESSAGE: 'new_room_message',
   NEW_NOTIFICATION: 'new_notification',
+  USER_TYPING: 'user_typing',
+  ONLINE_USERS: 'online_users',
 };
 
 export const CHAT_ROOM = {

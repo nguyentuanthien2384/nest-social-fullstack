@@ -49,3 +49,16 @@ export interface SendNotificationPayload {
   commentAuthorName: string;
   createdAt: string;
 }
+
+export interface TypingPayload {
+  roomId?: string;
+  receiverId?: number;
+}
+
+export interface UserTypingEventPayload {
+  userId: number;
+  email: string;
+  name: string;
+  roomId: string;
+  isTyping: boolean;
+}

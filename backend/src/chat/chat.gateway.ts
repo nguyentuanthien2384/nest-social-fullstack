@@ -1,4 +1,8 @@
-import { WsJwtGuard } from '@/auth/guards/ws-jwt.guard';
+import 'dotenv/config';
+import {
+  type AuthenticatedSocket,
+  WsJwtGuard,
+} from '@/auth/guards/ws-jwt.guard';
 import { type UserData } from '@/auth/interfaces/jwt.interface';
 import { CHAT_EVENTS, CHAT_ROOM } from '@/shared/constants/chat.constant';
 import { CurrentUser } from '@/shared/decorators/current-user.decorator';
@@ -12,20 +16,33 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  WsException,
 } from '@nestjs/websockets';
 import { Namespace, Socket } from 'socket.io';
 import {
   type SendMessagePayload,
   type JoinRoomPayload,
   SendNotificationPayload,
+  type TypingPayload,
+  type UserTypingEventPayload,
 } from './interfaces/chat.interface';
 import { ChatMapper } from './mappers/chat.mapper';
 import { ChatService } from './chat.service';
 
+const rawCorsOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+const wsCorsOrigin =
+  rawCorsOrigin === '*'
+    ? '*'
+    : rawCorsOrigin
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+
 @WebSocketGateway({
   namespace: '/chat', // Phân vùng namespace riêng cho Chat
   cors: {
-    origin: '*', // Cho phép kết nối từ mọi client (tránh lỗi CORS)
+    origin: wsCorsOrigin,
+    credentials: true,
   },
 })
 @UseGuards(WsJwtGuard)
@@ -33,6 +50,7 @@ export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
   private readonly logger = new Logger(ChatGateway.name);
+  private readonly onlineUsers = new Map<number, Set<string>>();
 
   constructor(private readonly chatService: ChatService) {}
 
@@ -47,8 +65,68 @@ export class ChatGateway
     this.logger.log(`🟢 Client kết nối thành công: [ID: ${client.id}]`);
   }
 
-  handleDisconnect(client: Socket) {
+  handleDisconnect(client: AuthenticatedSocket) {
     this.logger.warn(`🔴 Client ngắt kết nối: [ID: ${client.id}]`);
+
+    const userId = client.data?.user?.userId;
+    if (userId) {
+      const socketIds = this.onlineUsers.get(userId);
+      if (socketIds) {
+        socketIds.delete(client.id);
+        if (socketIds.size === 0) {
+          this.onlineUsers.delete(userId);
+          this.broadcastOnlineUsers();
+        }
+      }
+    }
+  }
+
+  private markUserOnline(userId: number, socketId: string) {
+    let socketIds = this.onlineUsers.get(userId);
+    const wasOffline = !socketIds || socketIds.size === 0;
+    if (!socketIds) {
+      socketIds = new Set<string>();
+      this.onlineUsers.set(userId, socketIds);
+    }
+    socketIds.add(socketId);
+
+    if (wasOffline) {
+      this.broadcastOnlineUsers();
+    }
+  }
+
+  private broadcastOnlineUsers() {
+    this.server.emit(
+      CHAT_EVENTS.ONLINE_USERS,
+      Array.from(this.onlineUsers.keys()),
+    );
+  }
+
+  private emitTypingStatus(
+    client: Socket,
+    user: UserData,
+    payload: TypingPayload,
+    isTyping: boolean,
+  ) {
+    const targetRoom = payload.receiverId
+      ? this.chatService.getConversationRoomId(user.userId, payload.receiverId)
+      : payload.roomId;
+
+    if (!targetRoom) return;
+
+    if (!this.chatService.canAccessRoom(targetRoom, user.userId)) {
+      throw new WsException('Bạn không có quyền truy cập phòng chat này!');
+    }
+
+    const typingEvent: UserTypingEventPayload = {
+      userId: user.userId,
+      email: user.email,
+      name: user.email.split('@')[0],
+      roomId: targetRoom,
+      isTyping,
+    };
+
+    client.to(targetRoom).emit(CHAT_EVENTS.USER_TYPING, typingEvent);
   }
 
   @SubscribeMessage(CHAT_EVENTS.JOIN_ROOM)
@@ -58,6 +136,10 @@ export class ChatGateway
     @CurrentUser() user: UserData,
   ) {
     const { roomId } = payload;
+
+    if (!this.chatService.canAccessRoom(roomId, user.userId)) {
+      throw new WsException('Bạn không có quyền tham gia phòng chat này!');
+    }
 
     await client.join(roomId);
 
@@ -106,6 +188,14 @@ export class ChatGateway
     @MessageBody() payload: SendMessagePayload,
     @CurrentUser() user: UserData,
   ) {
+    if (
+      !payload.receiverId &&
+      payload.roomId &&
+      !this.chatService.canAccessRoom(payload.roomId, user.userId)
+    ) {
+      throw new WsException('Bạn không có quyền gửi tin nhắn vào phòng này!');
+    }
+
     const { targetRoom, broadcastPayload } =
       await this.chatService.processRoomMessage(user, payload);
 
@@ -126,6 +216,35 @@ export class ChatGateway
     };
   }
 
+  @SubscribeMessage(CHAT_EVENTS.TYPING_START)
+  handleTypingStart(
+    @MessageBody() payload: TypingPayload,
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserData,
+  ) {
+    this.emitTypingStatus(client, user, payload, true);
+  }
+
+  @SubscribeMessage(CHAT_EVENTS.TYPING_STOP)
+  handleTypingStop(
+    @MessageBody() payload: TypingPayload,
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserData,
+  ) {
+    this.emitTypingStatus(client, user, payload, false);
+  }
+
+  @SubscribeMessage(CHAT_EVENTS.GET_ONLINE_USERS)
+  handleGetOnlineUsers(
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserData,
+  ) {
+    this.markUserOnline(user.userId, client.id);
+    return {
+      onlineUserIds: Array.from(this.onlineUsers.keys()),
+    };
+  }
+
   @SubscribeMessage(CHAT_EVENTS.SUBSCRIBE_NOTIFICATIONS)
   async handleSubscribeNotifications(
     @ConnectedSocket() client: Socket,
@@ -133,6 +252,7 @@ export class ChatGateway
   ) {
     const userRoom = `${CHAT_ROOM.USER_PREFIX}${user.userId}`;
     await client.join(userRoom);
+    this.markUserOnline(user.userId, client.id);
 
     this.logger.log(
       `🔔 [${user.email}] (${client.id}) đã tham gia phòng thông báo: ${userRoom}`,
@@ -141,6 +261,7 @@ export class ChatGateway
     return {
       status: 'subscribed',
       room: userRoom,
+      onlineUserIds: Array.from(this.onlineUsers.keys()),
     };
   }
 

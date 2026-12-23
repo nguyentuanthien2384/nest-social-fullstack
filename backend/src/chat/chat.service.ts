@@ -24,6 +24,27 @@ export class ChatService {
     return `${CHAT_ROOM.CONVERSATION_PREFIX}${sortedIds[0]}_${sortedIds[1]}`;
   }
 
+  canAccessRoom(roomId: string, userId: number): boolean {
+    if (roomId.startsWith(CHAT_ROOM.CONVERSATION_PREFIX)) {
+      const rawPair = roomId.slice(CHAT_ROOM.CONVERSATION_PREFIX.length);
+      const parts = rawPair.split('_');
+      if (parts.length !== 2) return false;
+
+      const participantIds = parts.map((part) => Number(part));
+      if (participantIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+        return false;
+      }
+
+      return participantIds.includes(userId);
+    }
+
+    if (roomId.startsWith(CHAT_ROOM.USER_PREFIX)) {
+      return roomId === `${CHAT_ROOM.USER_PREFIX}${userId}`;
+    }
+
+    return true;
+  }
+
   async processRoomMessage(
     sender: UserData,
     payload: SendMessagePayload,
