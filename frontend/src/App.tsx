@@ -10,6 +10,7 @@ import FeedPage from './pages/FeedPage';
 import ChatPage from './pages/ChatPage';
 import ProfilePage from './pages/ProfilePage';
 import UserProfilePage from './pages/UserProfilePage';
+import AuthCallbackPage from './pages/AuthCallbackPage';
 import ToastContainer from './components/common/Toast';
 
 export const App: React.FC = () => {
@@ -27,6 +28,9 @@ export const App: React.FC = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Route>
+
+        {/* OAuth Callback Route */}
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
         {/* Protected Routes (Bắt buộc phải có Bearer Token) */}
         <Route element={<ProtectedRoute />}>

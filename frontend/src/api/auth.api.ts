@@ -15,6 +15,42 @@ interface RawRegisterResponse {
   user?: User;
 }
 
+async function resolveUserFromToken(token: string, fallbackEmail?: string): Promise<User> {
+  try {
+    return (await apiClient.get('/users/profile')) as User;
+  } catch (profileErr) {
+    console.warn('Không thể tải profile từ API, giải mã từ JWT payload:', profileErr);
+    try {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join(''),
+      );
+      const payload = JSON.parse(jsonPayload);
+      return {
+        id: payload.sub,
+        email: payload.email,
+        name: payload.email ? payload.email.split('@')[0] : 'User',
+        role: payload.role || 'USER',
+        profile: null,
+      };
+    } catch (jwtErr) {
+      console.error('Lỗi giải mã JWT token:', jwtErr);
+      const email = fallbackEmail || '';
+      return {
+        id: 0,
+        email,
+        name: email ? email.split('@')[0] : 'User',
+        role: 'USER',
+        profile: null,
+      };
+    }
+  }
+}
+
 export const authApi = {
   /**
    * Đăng nhập với email và mật khẩu
@@ -32,48 +68,37 @@ export const authApi = {
     // Lưu ngay token để các request tiếp theo có header Authorization
     localStorage.setItem('access_token', token);
 
-    let user: User | null = raw?.user || null;
-
-    // Nếu backend chỉ trả về accessToken, tự động gọi GET /users/profile để lấy thông tin người dùng
-    if (!user) {
-      try {
-        user = (await apiClient.get('/users/profile')) as User;
-      } catch (profileErr) {
-        console.warn('Không thể tải profile từ API, giải mã từ JWT payload:', profileErr);
-        try {
-          const base64Url = token.split('.')[1];
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-          const jsonPayload = decodeURIComponent(
-            atob(base64)
-              .split('')
-              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-              .join(''),
-          );
-          const payload = JSON.parse(jsonPayload);
-          user = {
-            id: payload.sub,
-            email: payload.email,
-            name: payload.email ? payload.email.split('@')[0] : 'User',
-            role: payload.role || 'USER',
-            profile: null,
-          };
-        } catch (jwtErr) {
-          console.error('Lỗi giải mã JWT token:', jwtErr);
-          user = {
-            id: 0,
-            email: data.email,
-            name: data.email.split('@')[0],
-            role: 'USER',
-            profile: null,
-          };
-        }
-      }
-    }
+    const user = raw?.user || (await resolveUserFromToken(token, data.email));
 
     return {
       access_token: token,
       user,
     };
+  },
+
+  /**
+   * Hoàn tất đăng nhập từ OAuth callback (Google)
+   */
+  completeOAuthLogin: async (token: string): Promise<AuthResponse> => {
+    if (!token || token === 'undefined' || token === 'null') {
+      throw new Error('Token đăng nhập Google không hợp lệ.');
+    }
+
+    localStorage.setItem('access_token', token);
+    const user = await resolveUserFromToken(token);
+
+    return {
+      access_token: token,
+      user,
+    };
+  },
+
+  /**
+   * Đường dẫn khởi tạo đăng nhập Google OAuth trên backend
+   */
+  getGoogleLoginUrl: (): string => {
+    const baseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1').replace(/\/+$/, '');
+    return `${baseUrl}/auth/google`;
   },
 
   /**
