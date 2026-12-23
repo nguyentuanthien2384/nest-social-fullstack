@@ -6,8 +6,12 @@ import {
   HttpStatus,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { type Request, type Response } from 'express';
+import { BypassTransform } from '@/shared/decorators/bypass-transform.decorator';
 import { ResponseMessage } from '@/shared/decorators/response-message.decorator';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -20,7 +24,10 @@ import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 @Controller('auth')
 @Public()
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Post('register')
   @ApiOperation({
@@ -49,9 +56,19 @@ export class AuthController {
   async googleAuth() {}
 
   @Get('google/callback')
+  @BypassTransform()
   @UseGuards(GoogleAuthGuard)
-  async googleAuthCallback(@Req() req: Request) {
-    const googleUser = req['user'] as GoogleUser;
-    return this.authService.socialLogin(googleUser);
+  async googleAuthCallback(
+    @Req() req: Request & { user: GoogleUser },
+    @Res() res: Response,
+  ) {
+    const { accessToken } = await this.authService.socialLogin(req.user);
+    const appUrl = this.configService
+      .get<string>('APP_URL', 'http://localhost:5173')
+      .replace(/\/+$/, '');
+
+    return res.redirect(
+      `${appUrl}/auth/callback?token=${encodeURIComponent(accessToken)}`,
+    );
   }
 }

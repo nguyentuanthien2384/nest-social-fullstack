@@ -88,7 +88,7 @@ export class AuthService {
   }
 
   async socialLogin(googleUser: GoogleUser) {
-    const { email, name } = googleUser;
+    const { email, name, avatarUrl } = googleUser;
 
     let user = await this.prisma.user.findUnique({
       where: { email },
@@ -104,6 +104,13 @@ export class AuthService {
           email,
           name,
           password: hashedPassword,
+          ...(avatarUrl
+            ? {
+                profile: {
+                  create: { avatarUrl },
+                },
+              }
+            : {}),
         },
       });
     }
