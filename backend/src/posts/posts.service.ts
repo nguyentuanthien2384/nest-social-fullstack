@@ -8,6 +8,11 @@ import {
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { QueryPostDto } from './dto/query-post.dto';
+import { Role } from '@/generated/prisma/enums';
+import {
+  deleteLocalUpload,
+  extractLocalUploadUrls,
+} from '@/shared/helpers/multer.helper';
 
 @Injectable()
 export class PostsService {
@@ -59,14 +64,20 @@ export class PostsService {
     });
   }
 
-  async remove(id: number, userId: number) {
+  async remove(id: number, userId: number, role: Role) {
     const post = await this.findOne(id);
 
-    if (post.authorId !== userId) {
+    const isPostAuthor = post.authorId === userId;
+    const isAdmin = role === Role.ADMIN;
+
+    if (!isPostAuthor && !isAdmin) {
       throw new ForbiddenException('Bạn không có quyền xóa bài viết này');
     }
 
     await this.prisma.post.delete({ where: { id } });
+
+    const imageUrls = extractLocalUploadUrls(post.content);
+    await Promise.all(imageUrls.map((url) => deleteLocalUpload(url)));
 
     return { id };
   }

@@ -9,6 +9,7 @@ import { HashService } from '@/shared/services/hash.service';
 import { QueryUserDto } from './dto/query-user.dto';
 import { Prisma } from '@/generated/prisma/client';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { deleteLocalUpload } from '@/shared/helpers/multer.helper';
 
 @Injectable()
 export class UsersService {
@@ -43,6 +44,11 @@ export class UsersService {
   }
 
   async updateAvatar(userId: number, avatarUrl: string) {
+    const existingProfile = await this.prisma.profile.findUnique({
+      where: { userId },
+      select: { avatarUrl: true },
+    });
+
     const updatedProfile = await this.prisma.profile.upsert({
       where: { userId },
       create: {
@@ -53,6 +59,10 @@ export class UsersService {
         avatarUrl,
       },
     });
+
+    if (existingProfile?.avatarUrl && existingProfile.avatarUrl !== avatarUrl) {
+      await deleteLocalUpload(existingProfile.avatarUrl);
+    }
 
     return updatedProfile;
   }
