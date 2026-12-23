@@ -5,6 +5,7 @@ import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -14,6 +15,23 @@ async function bootstrap() {
   const globalPrefix = configService.get<string>('GLOBAL_PREFIX', 'api');
   const versionPrefix = configService.get<string>('VERSION_PREFIX');
   const versionApi = configService.get<string>('VERSION_API', '');
+  const corsOrigin = configService.get<string>(
+    'CORS_ORIGIN',
+    'http://localhost:5173',
+  );
+  const allowedOrigins =
+    corsOrigin === '*'
+      ? true
+      : corsOrigin
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean);
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/',
@@ -22,7 +40,8 @@ async function bootstrap() {
   app.setGlobalPrefix(globalPrefix);
 
   app.enableCors({
-    origin: true,
+    origin: allowedOrigins,
+    credentials: true,
   });
 
   app.enableVersioning({

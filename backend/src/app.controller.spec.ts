@@ -17,7 +17,6 @@ describe('AppController', () => {
     get: jest.fn((key: string) => {
       const map: Record<string, string | number> = {
         NODE_ENV: 'test',
-        DATABASE_URL: 'postgresql://localhost:5432/social_chat_db',
         PORT: 3000,
       };
       return map[key];
@@ -48,7 +47,6 @@ describe('AppController', () => {
     it('should return runtime config summary', () => {
       expect(appController.getConfig()).toEqual({
         nodeEnv: 'test',
-        dbUrl: 'postgresql://localhost:5432/social_chat_db',
         port: 3000,
       });
     });

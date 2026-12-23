@@ -22,6 +22,7 @@ import { QueryPostDto } from './dto/query-post.dto';
 import { createImageValidationPipe } from '@/shared/pipes/image-validation.pipe';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { saveImageToDisk } from '@/shared/helpers/multer.helper';
+import { type UserData } from '@/auth/interfaces/jwt.interface';
 
 @Controller('posts')
 export class PostsController {
@@ -77,11 +78,8 @@ export class PostsController {
   })
   @Delete(':id')
   @ResponseMessage('Xóa bài viết thành công!')
-  remove(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentUser('userId') userId: number,
-  ) {
-    return this.postsService.remove(id, userId);
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: UserData) {
+    return this.postsService.remove(id, user.userId, user.role);
   }
 
   @Post('upload-images')

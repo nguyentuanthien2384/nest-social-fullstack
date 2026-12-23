@@ -21,12 +21,16 @@ import { createImageValidationPipe } from '@/shared/pipes/image-validation.pipe'
 import { QueryUserDto } from './dto/query-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Public } from '@/shared/decorators/public.decorator';
+import { Role } from '@/generated/prisma/enums';
+import { Roles } from '@/shared/decorators/roles.decorator';
 
 @Controller('users')
 @ApiTags('Users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Tạo tài khoản người dùng mới (Chỉ Admin)' })
   @Post()
   createUser(@Body() body: CreateUserDto) {
     return this.usersService.create(body);

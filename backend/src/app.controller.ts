@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { AppService } from './app.service';
 import { ConfigService } from '@nestjs/config';
+import { Role } from '@/generated/prisma/enums';
+import { Roles } from '@/shared/decorators/roles.decorator';
 
 @Controller()
 export class AppController {
@@ -14,12 +16,12 @@ export class AppController {
     return this.appService.getHello();
   }
 
+  @Roles(Role.ADMIN)
   @Get('config')
   getConfig() {
     const nodeEnv = this.configService.get<string>('NODE_ENV');
-    const dbUrl = this.configService.get<string>('DATABASE_URL');
     const port = this.configService.get<number>('PORT');
 
-    return { nodeEnv, dbUrl, port };
+    return { nodeEnv, port };
   }
 }
