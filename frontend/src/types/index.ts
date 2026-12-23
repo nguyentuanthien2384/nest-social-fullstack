@@ -135,6 +135,7 @@ export interface Conversation {
     id: number;
     name: string;
     email: string;
+    avatarUrl?: string | null;
     profile?: {
       avatarUrl?: string | null;
     } | null;
@@ -171,6 +172,17 @@ export interface SendMessagePayload {
   content: string;
   receiverId?: number;
   roomId?: string;
+}
+
+export interface TypingUser {
+  userId: number;
+  name: string;
+  email?: string;
+}
+
+export interface UserTypingEvent extends TypingUser {
+  roomId: string;
+  isTyping: boolean;
 }
 
 // Notifications

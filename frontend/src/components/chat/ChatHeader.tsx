@@ -7,6 +7,7 @@ interface ChatHeaderProps {
   partner?: ChatPartner | null;
   roomId?: string | null;
   isWsConnected: boolean;
+  isPartnerOnline?: boolean;
   onBack?: () => void;
   onLeaveRoom?: () => void;
 }
@@ -15,6 +16,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   partner,
   roomId,
   isWsConnected,
+  isPartnerOnline = false,
   onBack,
   onLeaveRoom,
 }) => {
@@ -39,7 +41,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               src={partner.avatarUrl}
               alt={partner.name}
               size="md"
-              isOnline={isWsConnected}
+              isOnline={isWsConnected && isPartnerOnline}
             />
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 truncate">
@@ -48,11 +50,19 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    isWsConnected ? 'bg-emerald-500' : 'bg-slate-300'
+                    !isWsConnected
+                      ? 'bg-slate-300'
+                      : isPartnerOnline
+                        ? 'bg-emerald-500'
+                        : 'bg-slate-300'
                   }`}
                 />
                 <span className="truncate">
-                  {isWsConnected ? 'Trực tuyến' : 'Đang kết nối lại...'}
+                  {!isWsConnected
+                    ? 'Đang kết nối lại...'
+                    : isPartnerOnline
+                      ? 'Đang trực tuyến'
+                      : 'Ngoại tuyến'}
                 </span>
               </div>
             </div>

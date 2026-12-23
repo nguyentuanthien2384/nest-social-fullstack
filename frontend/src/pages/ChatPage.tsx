@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MessageSquare, Users } from 'lucide-react';
 import { useAuthStore } from '../stores/auth.store';
-import { useChatStore, type ChatPartner } from '../stores/chat.store';
+import { useChatStore, getConversationRoomId, type ChatPartner } from '../stores/chat.store';
 import type { User } from '../types';
 import ConversationList from '../components/chat/ConversationList';
 import UserDirectoryTab from '../components/chat/UserDirectoryTab';
@@ -19,10 +19,13 @@ export const ChatPage: React.FC = () => {
     isLoadingMessages,
     isWsConnected,
     unreadTotal,
+    onlineUserIds,
+    typingUsers,
     fetchConversations,
     setActivePartner,
     setActiveRoom,
     sendMessage,
+    emitTyping,
     setupSocketListeners,
   } = useChatStore();
 
@@ -61,6 +64,14 @@ export const ChatPage: React.FC = () => {
   };
 
   const hasSelectedChat = Boolean(activePartner || activeRoomId);
+  const currentRoomKey =
+    activePartner && user?.id
+      ? getConversationRoomId(user.id, activePartner.id)
+      : activeRoomId;
+  const activeTypingUsers = currentRoomKey ? typingUsers[currentRoomKey] || [] : [];
+  const isPartnerOnline = activePartner
+    ? onlineUserIds.includes(activePartner.id)
+    : false;
 
   return (
     <div className="h-[calc(100vh-6.5rem)] min-h-[500px] bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex">
@@ -111,12 +122,16 @@ export const ChatPage: React.FC = () => {
               conversations={conversations}
               activePartnerId={activePartner?.id}
               activeRoomId={activeRoomId}
+              onlineUserIds={onlineUserIds}
               isLoading={isLoadingConversations}
               onSelectPartner={handleSelectPartner}
               onOpenRoomModal={() => setIsRoomModalOpen(true)}
             />
           ) : (
-            <UserDirectoryTab onSelectUser={handleSelectUserFromDirectory} />
+            <UserDirectoryTab
+              onlineUserIds={onlineUserIds}
+              onSelectUser={handleSelectUserFromDirectory}
+            />
           )}
         </div>
       </div>
@@ -133,8 +148,11 @@ export const ChatPage: React.FC = () => {
           messages={messages}
           isLoadingMessages={isLoadingMessages}
           isWsConnected={isWsConnected}
+          isPartnerOnline={isPartnerOnline}
+          typingUsers={activeTypingUsers}
           currentUserId={user?.id || 0}
           onSendMessage={sendMessage}
+          onTypingChange={emitTyping}
           onBack={() => {
             setActivePartner(null);
             setActiveRoom(null);

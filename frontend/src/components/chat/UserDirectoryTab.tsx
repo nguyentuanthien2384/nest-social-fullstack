@@ -9,10 +9,14 @@ import Avatar from '../common/Avatar';
 import Button from '../common/Button';
 
 interface UserDirectoryTabProps {
+  onlineUserIds?: number[];
   onSelectUser: (user: User) => void;
 }
 
-export const UserDirectoryTab: React.FC<UserDirectoryTabProps> = ({ onSelectUser }) => {
+export const UserDirectoryTab: React.FC<UserDirectoryTabProps> = ({
+  onlineUserIds = [],
+  onSelectUser,
+}) => {
   const [users, setUsers] = useState<User[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -103,6 +107,7 @@ export const UserDirectoryTab: React.FC<UserDirectoryTabProps> = ({ onSelectUser
                   src={u.profile?.avatarUrl}
                   alt={u.name}
                   size="md"
+                  isOnline={onlineUserIds.includes(u.id)}
                 />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 truncate">

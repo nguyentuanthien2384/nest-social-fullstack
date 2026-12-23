@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MessageSquare, Sparkles } from 'lucide-react';
-import type { ChatMessage } from '../../types';
+import type { ChatMessage, TypingUser } from '../../types';
 import type { ChatPartner } from '../../stores/chat.store';
 import ChatHeader from './ChatHeader';
 import MessageBubble from './MessageBubble';
@@ -13,8 +13,11 @@ interface ChatWindowProps {
   messages: ChatMessage[];
   isLoadingMessages: boolean;
   isWsConnected: boolean;
+  isPartnerOnline?: boolean;
+  typingUsers?: TypingUser[];
   currentUserId: number;
   onSendMessage: (content: string) => Promise<boolean>;
+  onTypingChange?: (isTyping: boolean) => void;
   onBack?: () => void;
   onLeaveRoom?: () => void;
 }
@@ -25,8 +28,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   messages,
   isLoadingMessages,
   isWsConnected,
+  isPartnerOnline = false,
+  typingUsers = [],
   currentUserId,
   onSendMessage,
+  onTypingChange,
   onBack,
   onLeaveRoom,
 }) => {
@@ -62,6 +68,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         partner={partner}
         roomId={roomId}
         isWsConnected={isWsConnected}
+        isPartnerOnline={isPartnerOnline}
         onBack={onBack}
         onLeaveRoom={onLeaveRoom}
       />
@@ -109,9 +116,26 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         )}
       </div>
 
+      {/* Typing Indicator */}
+      {typingUsers.length > 0 && (
+        <div className="px-4 py-1.5 bg-slate-50/70 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.2s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.1s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce" />
+          </span>
+          <span className="truncate">
+            {typingUsers.length === 1
+              ? `${typingUsers[0].name} đang nhập tin nhắn...`
+              : `${typingUsers[0].name} và ${typingUsers.length - 1} người khác đang nhập...`}
+          </span>
+        </div>
+      )}
+
       {/* Bottom Input Box */}
       <ChatInput
         onSendMessage={onSendMessage}
+        onTypingChange={onTypingChange}
         disabled={isLoadingMessages}
         placeholder={
           partner

@@ -3,12 +3,14 @@ import { Send } from 'lucide-react';
 
 interface ChatInputProps {
   onSendMessage: (content: string) => Promise<boolean>;
+  onTypingChange?: (isTyping: boolean) => void;
   disabled?: boolean;
   placeholder?: string;
 }
 
 export const ChatInput: React.FC<ChatInputProps> = ({
   onSendMessage,
+  onTypingChange,
   disabled = false,
   placeholder = 'Nhập tin nhắn của bạn...',
 }) => {
@@ -17,11 +19,36 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isComposingRef = useRef(false);
   const isSendingRef = useRef(false);
+  const isTypingRef = useRef(false);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopTyping = () => {
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      onTypingChange?.(false);
+    }
+  };
 
   useEffect(() => {
     // Tự động focus ô nhập tin nhắn khi đổi hội thoại
     inputRef.current?.focus();
   }, [disabled]);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+      if (isTypingRef.current) {
+        isTypingRef.current = false;
+        onTypingChange?.(false);
+      }
+    };
+  }, [onTypingChange]);
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -33,6 +60,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     try {
       isSendingRef.current = true;
       setIsSending(true);
+      stopTyping();
       const success = await onSendMessage(trimmed);
       if (success) {
         setContent('');
@@ -60,7 +88,28 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setContent(e.target.value);
+    const nextValue = e.target.value;
+    setContent(nextValue);
+
+    // Thông báo trạng thái đang nhập (debounce 2 giây tự tắt)
+    if (onTypingChange) {
+      if (nextValue.trim()) {
+        if (!isTypingRef.current) {
+          isTypingRef.current = true;
+          onTypingChange(true);
+        }
+        if (typingTimeoutRef.current) {
+          clearTimeout(typingTimeoutRef.current);
+        }
+        typingTimeoutRef.current = setTimeout(() => {
+          isTypingRef.current = false;
+          onTypingChange(false);
+        }, 2000);
+      } else {
+        stopTyping();
+      }
+    }
+
     // Tự động điều chỉnh chiều cao theo nội dung (tối đa 120px)
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;

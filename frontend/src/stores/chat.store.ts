@@ -1,6 +1,6 @@
 import { useAuthStore } from "./auth.store";
 import { create } from 'zustand';
-import type { Conversation, ChatMessage } from '../types';
+import type { Conversation, ChatMessage, TypingUser, UserTypingEvent } from '../types';
 import { chatApi } from '../api/chat.api';
 import { getChatSocket, isSocketConnected } from '../services/socket';
 
@@ -25,6 +25,8 @@ interface ChatState {
   isLoadingMessages: boolean;
   isWsConnected: boolean;
   unreadTotal: number;
+  onlineUserIds: number[];
+  typingUsers: Record<string, TypingUser[]>;
 
   // Actions
   fetchConversations: () => Promise<void>;
@@ -34,6 +36,7 @@ interface ChatState {
   sendMessage: (content: string) => Promise<boolean>;
   addMessage: (msg: ChatMessage, currentUserId?: number) => void;
   markConversationRead: (partnerId: number) => Promise<void>;
+  emitTyping: (isTyping: boolean) => void;
   setWsConnected: (connected: boolean) => void;
   setupSocketListeners: (currentUserId: number) => () => void;
 }
@@ -47,6 +50,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isLoadingMessages: false,
   isWsConnected: isSocketConnected(),
   unreadTotal: 0,
+  onlineUserIds: [],
+  typingUsers: {},
 
   fetchConversations: async () => {
     try {
@@ -247,6 +252,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     }
 
+    // Gỡ trạng thái đang nhập khi tin nhắn của người gửi đã tới
+    const typingRoomKey =
+      normalizedMsg.roomId ||
+      (isDirectMessage && currentUserId && normalizedMsg.senderId !== currentUserId
+        ? getConversationRoomId(currentUserId, normalizedMsg.senderId)
+        : null);
+    if (typingRoomKey) {
+      const currentTyping = get().typingUsers[typingRoomKey];
+      if (currentTyping && currentTyping.some((u) => u.userId === normalizedMsg.senderId)) {
+        set({
+          typingUsers: {
+            ...get().typingUsers,
+            [typingRoomKey]: currentTyping.filter((u) => u.userId !== normalizedMsg.senderId),
+          },
+        });
+      }
+    }
+
     // 2. Cập nhật Sidebar Conversations nếu là tin nhắn 1-1
     if (isDirectMessage) {
       const partnerId =
@@ -330,6 +353,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  emitTyping: (isTyping: boolean) => {
+    const socket = getChatSocket();
+    if (!socket || !socket.connected) return;
+
+    const { activePartner, activeRoomId } = get();
+    const currentUserId = useAuthStore.getState().user?.id;
+    const eventName = isTyping ? 'typing_start' : 'typing_stop';
+
+    if (activePartner && currentUserId) {
+      socket.emit(eventName, {
+        receiverId: activePartner.id,
+        roomId: getConversationRoomId(currentUserId, activePartner.id),
+      });
+      return;
+    }
+
+    if (activeRoomId) {
+      socket.emit(eventName, { roomId: activeRoomId });
+    }
+  },
+
   setWsConnected: (connected: boolean) => {
     set({ isWsConnected: connected });
   },
@@ -340,6 +384,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     // Gỡ các listener cũ trước để tránh duplicate khi re-mount
     socket.off('new_room_message');
+    socket.off('online_users');
+    socket.off('user_typing');
+
+    const fetchOnlineUsers = () => {
+      socket.emit('get_online_users', {}, (res?: { onlineUserIds?: number[] }) => {
+        if (Array.isArray(res?.onlineUserIds)) {
+          set({ onlineUserIds: res.onlineUserIds });
+        }
+      });
+    };
 
     const joinAllActiveRooms = () => {
       const { activePartner, activeRoomId, conversations } = get();
@@ -360,11 +414,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const handleConnect = () => {
       set({ isWsConnected: true });
       socket.emit('subscribe_notifications');
+      fetchOnlineUsers();
       joinAllActiveRooms();
     };
 
     const handleDisconnect = () => {
-      set({ isWsConnected: false });
+      set({ isWsConnected: false, typingUsers: {} });
     };
 
     const handleNewMessage = (msg: ChatMessage) => {
@@ -372,12 +427,39 @@ export const useChatStore = create<ChatState>((set, get) => ({
       get().addMessage(msg, activeUserId);
     };
 
+    const handleOnlineUsers = (ids: number[]) => {
+      set({ onlineUserIds: Array.isArray(ids) ? ids : [] });
+    };
+
+    const handleUserTyping = (evt: UserTypingEvent) => {
+      const activeUserId = currentUserId || useAuthStore.getState().user?.id || 0;
+      if (!evt?.roomId || evt.userId === activeUserId) return;
+
+      const prevList = get().typingUsers[evt.roomId] || [];
+      const nextList = evt.isTyping
+        ? [
+            ...prevList.filter((u) => u.userId !== evt.userId),
+            { userId: evt.userId, name: evt.name, email: evt.email },
+          ]
+        : prevList.filter((u) => u.userId !== evt.userId);
+
+      set({
+        typingUsers: {
+          ...get().typingUsers,
+          [evt.roomId]: nextList,
+        },
+      });
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('new_room_message', handleNewMessage);
+    socket.on('online_users', handleOnlineUsers);
+    socket.on('user_typing', handleUserTyping);
 
     if (socket.connected) {
       set({ isWsConnected: true });
+      fetchOnlineUsers();
       joinAllActiveRooms();
     }
 
@@ -385,6 +467,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('new_room_message', handleNewMessage);
+      socket.off('online_users', handleOnlineUsers);
+      socket.off('user_typing', handleUserTyping);
     };
   },
 }));

@@ -9,6 +9,7 @@ interface ConversationListProps {
   conversations: Conversation[];
   activePartnerId?: number | null;
   activeRoomId?: string | null;
+  onlineUserIds?: number[];
   isLoading: boolean;
   onSelectPartner: (partner: ChatPartner) => void;
   onOpenRoomModal: () => void;
@@ -18,6 +19,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   conversations,
   activePartnerId,
   activeRoomId,
+  onlineUserIds = [],
   isLoading,
   onSelectPartner,
   onOpenRoomModal,
@@ -123,7 +125,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
                     id: c.partner.id,
                     name: c.partner.name,
                     email: c.partner.email,
-                    avatarUrl: c.partner.profile?.avatarUrl,
+                    avatarUrl: c.partner.avatarUrl ?? c.partner.profile?.avatarUrl,
                   })
                 }
                 className={`w-full flex items-center gap-3 p-3.5 text-left transition-colors ${
@@ -134,9 +136,10 @@ export const ConversationList: React.FC<ConversationListProps> = ({
               >
                 <div className="relative flex-shrink-0">
                   <Avatar
-                    src={c.partner.profile?.avatarUrl}
+                    src={c.partner.avatarUrl ?? c.partner.profile?.avatarUrl}
                     alt={c.partner.name}
                     size="md"
+                    isOnline={onlineUserIds.includes(c.partner.id)}
                   />
                   {c.unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs ring-2 ring-white">
