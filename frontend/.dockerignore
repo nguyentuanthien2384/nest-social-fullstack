@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.*
+.pnpm-store
+.agents
+.vscode
+.git
+*.log
+

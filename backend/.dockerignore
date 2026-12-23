@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.*
+uploads
+var
+coverage
+.agents
+.claude
+.windsurf
+.codegraph
+.vscode
+.git
+*.log
+
